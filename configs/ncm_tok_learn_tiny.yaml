@@ -1,0 +1,20 @@
+# Learning-track NCM tokenizer (stage 1): small enough for a laptop, same level schedule as the paper's TinyStories run.
+seed: 0
+out_dir: outputs/ncm_tok_learn_tiny
+data_train: data/tokenized/train.bin
+data_val: data/tokenized/val.bin
+model: {vocab_size: 8192, seq_len: 128, codebook: 1024, dim: 256, heads: 4, kv_heads: 4, dec_layers: 1, dropout: 0.1}
+seq_len: 128
+batch_size: 64
+steps: 600
+warmup: 50
+lr: 1.0e-3
+min_lr_frac: 0.1
+wd: 0.01
+betas: [0.9, 0.95]
+clip: 1.0
+eval_every: 100
+eval_windows: 256
+save_every: 200
+device: auto
+dtype: bf16
