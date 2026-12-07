@@ -1,0 +1,24 @@
+# Learning-track AR model small enough to train in minutes on a laptop CPU/MPS or a Colab GPU.
+stage: smoke               # change to pretrain for a real run
+seed: 0
+out_dir: outputs/ar_learn_tiny
+data_train: data/tokenized/train.bin
+data_val: data/tokenized/val.bin
+tokenizer: tokenizers/tinystories-bpe8192.json
+model: {vocab_size: 8192, dim: 256, layers: 4, heads: 4, kv_heads: 2, max_seq: 256}
+seq_len: 128
+batch_size: 32
+accum: 1
+steps: 300
+warmup: 30
+lr: 1.0e-3
+min_lr_frac: 0.1
+wd: 0.1
+betas: [0.9, 0.95]
+clip: 1.0
+eval_every: 50
+eval_windows: 256
+save_every: 100
+device: auto
+dtype: bf16
+sample_prompts: ["", "One day, a little girl named Lily"]

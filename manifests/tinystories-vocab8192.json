@@ -1,0 +1,45 @@
+{
+  "dataset": "roneneldan/TinyStories",
+  "license": "cdla-sharing-1.0",
+  "revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+  "seconds": 18,
+  "tokenizer": {
+    "file": "tokenizers/tinystories-bpe8192.json",
+    "sha256": "0d536e6f2cb1f3076dcb5a9bb09ef00393c7c8486e47f35093a7cef31cd4829d",
+    "specials": [
+      "<|pad|>",
+      "<|endoftext|>",
+      "<|user|>",
+      "<|assistant|>",
+      "<|end|>",
+      "<tool_call>",
+      "</tool_call>",
+      "<tool_response>",
+      "</tool_response>"
+    ],
+    "trained_on_stories": 50000,
+    "vocab": 8192
+  },
+  "train": {
+    "dropped_while_reading": {
+      "duplicate": 2500,
+      "empty": 45,
+      "in_validation": 700
+    },
+    "dtype": "uint16",
+    "eot_id": 1,
+    "file": "data/tokenized/train.bin",
+    "sha256": "8bab9b76b147e98c1a08c4f4093a585aa7290e5a405693fc8aed92248f3e342d",
+    "stories": 200000,
+    "tokens": 44329539
+  },
+  "train_shards": 1,
+  "val": {
+    "dtype": "uint16",
+    "eot_id": 1,
+    "file": "data/tokenized/val.bin",
+    "sha256": "a86408cb2f63660189705d7e90dacf9db7d4e916a2be829855b56dd139cf0c0b",
+    "stories": 21990,
+    "tokens": 4692183
+  }
+}
