@@ -1,0 +1,23 @@
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.pytest_cache/
+# Large artefacts never go in git: record sha256 in refs/ or manifests/ instead
+data/
+checkpoints/
+outputs/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.npy
+*.npz
+*.parquet
+*.arrow
+*.pdf
+wandb/
+# Colab / Drive mirrors
+drive/

@@ -1,0 +1,341 @@
+# Claims ledger. Every claim we make or lean on, tied to sources now and to run ids when we have our own results.
+# type: source-claim (a source says it) | derived (we computed it from source numbers) | our-result | decision
+# status: unverified | source-stated | spot-checked | reproduced | contradicted | pending-run
+#   source-stated = the source says it; we have not checked it ourselves
+#   spot-checked  = we compared it with the primary text/code/rendered table (needs a PDF-READ/CODE-READ source)
+#   reproduced    = our own run backs it (runs: [...] must list run ids from runs/runs.jsonl)
+#   pending-run   = our-result we intend to produce; no evidence yet
+
+claims:
+  - id: C-NCM-001
+    type: source-claim
+    text: >-
+      NCM TinyStories tokenizer (multiscale residual VQ-VAE): text vocab 8,192, target length L=128, K=12 levels,
+      codebook size 4,096 per level, latent width 384, 0 encoder blocks, 1 decoder block, 6 decoder heads,
+      dropout 0.3, 36.43M parameters; trained 30,000 updates at global batch 4,096, peak LR 5e-4 to floor 5e-5,
+      1,000 warmup, AdamW betas 0.9/0.95, weight decay 0.01, clip 1, codebook EMA decay 0.95, nested dropout 0.5.
+    sources: [{source: ncm-paper, locator: "Appendix C.1, Table 5, p.23"}]
+    status: spot-checked
+    note: Compared with the rendered page image, not only the extracted text.
+
+  - id: C-NCM-002
+    type: source-claim
+    text: >-
+      NCM TinyStories generator: 88.61M parameters, 12 transformer blocks, hidden width 768, 12 heads (head dim 64),
+      prefix length 1, RoPE base 1e5, dropout 0.1; trained 50,000 updates at global batch 2,048, peak LR 3e-4 to
+      floor 3e-5, 500 warmup, AdamW betas 0.9/0.95, weight decay 0.1, clip 1.
+    sources: [{source: ncm-paper, locator: "Appendix C.2, Table 6, p.24"}]
+    status: spot-checked
+    note: Compared with the rendered page image.
+
+  - id: C-NCM-003
+    type: source-claim
+    text: >-
+      Generator loss is the level-weighted cross-entropy over code indices, L = -sum_k w_k sum_i log p(r_k^i | z~(k-1)),
+      with w_k = l_k^(-alpha) / sum_j l_j^(1-alpha) (alpha=0: equal weight per position; alpha=1: equal weight per level).
+      Conditioning codes are partly replaced by uniform draws from the same level's codebook at a per-level rate
+      (linearly decreasing across levels in the paper's choice); labels stay the true codes.
+    sources: [{source: ncm-paper, locator: "Section 3.4, Eq. 10; Appendix F.3"}]
+    status: source-stated
+    note: Equation recovered from scrambled text extraction; confirm on the rendered page before implementing. The alpha used for the main runs is not yet located.
+
+  - id: C-NCM-004
+    type: source-claim
+    text: >-
+      Nested dropout is used only when training the tokenizer: reconstruction and VQ losses are evaluated at a sampled
+      cutoff k (only the first k levels kept). The generator trains on all K levels in one forward pass and always
+      generates all K levels.
+    sources: [{source: ncm-paper, locator: "Section 3.3, Eq. 9; Section 3.4, Alg. 1-2"}]
+    status: source-stated
+
+  - id: C-NCM-005
+    type: source-claim
+    text: >-
+      Generation takes K sequential forward passes (one per level); within a level all codes are sampled in parallel and
+      independently given the cumulative reconstruction of earlier levels; the tokenizer decoder then maps the final
+      reconstruction to tokens (argmax).
+    sources: [{source: ncm-paper, locator: "Section 3.2-3.4, Alg. 2"}]
+    status: source-stated
+
+  - id: C-NCM-006
+    type: source-claim
+    text: >-
+      At commit 7250c427 the HazyResearch/ncm repo releases generation, evaluation and benchmarking code, the VQ-VAE
+      and multiscale quantizer (with train-time fine-level dropout, EMA codebooks, dead-code restart and k-means init),
+      and the generator model class, but no training script, no generator loss or code-corruption routine, no data
+      pipeline and no tokenizer training loop.
+    sources: [{source: ncm-repo, locator: "file listing; grep for loss/backward/optimizer/corrupt found nothing outside models/quant.py fine-level dropout"}]
+    status: spot-checked
+    note: Absence claim from a file listing and grep, not a full read. Re-check before relying on it, since the repo is active (28 commits).
+
+  - id: C-NCM-007
+    type: derived
+    text: >-
+      The paper's TinyStories budget is about 28.8B full-length positions (tokenizer 30,000 x 4,096 x 128 = 15.7B plus
+      generator 50,000 x 2,048 x 128 = 13.1B), counted under the paper's rule (includes padding and repeated exposure).
+      The paper states totals only for LM1B and OWT.
+    sources: [{source: ncm-paper, locator: "Tables 5-6; Appendix C.2 token accounting rule"}]
+    status: spot-checked
+    note: Our arithmetic from verified table values. TinyStories has far fewer unique tokens than this, so the budget is many epochs; check the dataset size before sizing our runs.
+
+  - id: C-NCM-008
+    type: source-claim
+    text: >-
+      Headline efficiency claims (not reproduced): about 4-11x fewer function evaluations than strong diffusion baselines at
+      matched quality, 10-31x faster wall-clock on one H100, and about 4-5x fewer training tokens on LM1B and OWT.
+      Comparisons are mainly against diffusion LMs. Autoregressive baselines appear for TinyStories (trained by the authors,
+      Appendix D.1), Sudoku, and XSum/WMT14 (numbers taken from Hu et al.); none for LM1B or OWT.
+    sources: [{source: ncm-paper, locator: "Abstract; Sections 1, 4.6; Appendix D.1"}]
+    status: source-stated
+
+  - id: C-NCM-009
+    type: source-claim
+    text: >-
+      The released TinyStories config uses 12 levels of code lengths [1, 8, 16, 24, 32, 40, 52, 64, 76, 92, 108, 128]
+      (sum 641 code positions per sample), a hand-set schedule (use_manual_levels), block-diagonal attention with a
+      one-token prefix, tied code-embedding output heads, RoPE and QK-norm. Whether this exact schedule is the one in the
+      paper's Table 6 run is not stated in the text we read.
+    sources: [{source: ncm-repo, locator: "config/eval/tinystories.yaml, read directly by the assistant"}]
+    status: spot-checked
+
+  - id: C-NCM-010
+    type: source-claim
+    text: >-
+      With the tokenizer frozen and its code assignment deterministic, the text log-likelihood has the lower bound
+      log p(x) >= sum_n log p_psi(x_n | z^(K)) + sum_k sum_i log p_theta(r*_k^i | z*^(k-1)) (reconstruction term plus
+      generation term); the gap is -log p(r* | x) >= 0. With alpha=0 and clean conditioning the generator loss is the negative
+      generation term divided by the total number of codes, so training maximises this ELBO over the generator.
+    sources: [{source: ncm-paper, locator: "Appendix A.1-A.2, Eq. 11-18"}]
+    status: source-stated
+    note: Read from extracted text of the equations; consistent with the prose. Implication for us - the reconstruction term does not depend on the generator, so a generator log-ratio (policy vs reference) is a log-ratio of ELBOs up to the bound gap; used for the DPO design (M7).
+
+  - id: C-NCM-011
+    type: source-claim
+    text: >-
+      Loss-weight exponent ablation on TinyStories (88.6M generator, 10k steps, batch 1,024): raising alpha from 0 to 1.5 moves the
+      coarse levels' loss share from 19% to 63% but Gen. PPL stays 18.9-19.0 for alpha <= 1 and rises to 19.4 at alpha = 1.5.
+      So alpha = 0 (the ELBO weighting) is a safe default.
+    sources: [{source: ncm-paper, locator: "Appendix F.2.3, Figure 12"}]
+    status: source-stated
+
+  - id: C-NCM-012
+    type: source-claim
+    text: >-
+      Conditioning corruption: replace input codes with uniform draws from the same level's codebook, rate varying by level
+      (linearly decreasing across levels in the chosen recipe; non-zero rates in the ablation use a "shifted linear decreasing"
+      schedule); labels stay clean. Moderate corruption greatly improves Gen. PPL, excessive corruption hurts; the selected recipe
+      has mean rate 0.50. The exact per-level schedule is not given in the text we read.
+    sources: [{source: ncm-paper, locator: "Section 3.4; Appendix F.3, Figure 13; Appendix F.2 (Table 9 setup)"}]
+    status: source-stated
+
+  - id: C-NCM-013
+    type: source-claim
+    text: >-
+      On TinyStories, block-diagonal attention (each level block attends only to itself) gave the best Gen. PPL, fastest sampling
+      and best entropy preservation versus block-causal (1.40x time) and a two-level sliding window (1.21x time); NCM uses it.
+    sources: [{source: ncm-paper, locator: "Appendix F.2, Table 9, Figure 11"}]
+    status: source-stated
+
+  - id: C-NCM-014
+    type: source-claim
+    text: >-
+      For prefix conditioning on XSum the VQ-VAE's own token encoder was used rather than a frozen T5-small: T5-small scored
+      +0.10/+0.15/+0.24 ROUGE-1/2/L but added 35.3M parameters (about 40%) and an external dependency.
+    sources: [{source: ncm-paper, locator: "Appendix F.2, Table 10"}]
+    status: source-stated
+
+  - id: C-NCM-015
+    type: source-claim
+    text: >-
+      Hierarchy probes on the 12-level TinyStories model: fixing only the first three levels and resampling the other nine keeps the
+      broad theme but changes names, objects and wording; replacing two coarse codes with random ones can change characters, objects
+      and events. All experiments in the paper used seed 42 (single seed), BF16 and torch.compile.
+    sources: [{source: ncm-paper, locator: "Appendix H, Figures 17-19; Appendix C intro"}]
+    status: source-stated
+    note: Relevant to tool use (exact strings) and to the single-seed caveat for any comparison with the paper's numbers.
+
+  - id: C-NCM-016
+    type: source-claim
+    text: >-
+      In the released TinyStories config the VQ-VAE encoder is only dropout(token_embedding + learned_position_embedding): no attention
+      blocks or convolutions run (0 encoder blocks, as in the paper's Table 5). The decoder is bidirectional attention with no positional
+      encoding of its own, so position must be carried through the latent.
+    sources: [{source: ncm-repo, locator: "models/vae.py:160-175 (encoder forward, read by assistant); decoder details from subagent report, unchecked"}]
+    status: spot-checked
+    note: Config defaults enc_layers/enc_conv_layers = 0 and the decoder structure rest on the subagent report; consistent with paper Table 5.
+
+  - id: C-NCM-017
+    type: source-claim
+    text: >-
+      Multiscale quantizer as released: codebooks are updated by EMA (TinyStories config decay 0.95, not by gradient) before the lookup;
+      the straight-through estimator is used at level 0 only ("higher levels diverge within about 100 steps" per a code comment);
+      the VQ loss is, summed over levels with cumulative reconstruction z_hat_k and averaged over K levels,
+      0.25*mse(sg[z_hat_k], z) + mse(z_hat_k, sg[z]); fine-level dropout is one coin per forward call (p = 0.5) and, when it fires, the
+      decoder receives the cumulative reconstruction through a uniformly chosen level in {1..K-1} (never all K levels) while the VQ
+      terms were already computed on the full hierarchy. This refines the paper's description of nested dropout.
+    sources: [{source: ncm-repo, locator: "models/quant.py:459-466, 486-534 (read by assistant); config/eval/tinystories.yaml:80,93-95"}]
+    status: spot-checked
+    note: Down_k, R_k and Phi details (area-pooling and learned stride cascade at level 0, linear interpolation up, Phi = 0.5 h + 0.5 conv3) come from the subagent report only.
+
+  - id: C-NCM-018
+    type: source-claim
+    text: >-
+      The released generator predicts levels 2..K only (11 target levels, 640 positions for the 12-level TinyStories schedule; level 0, a
+      single code, is not modelled and is drawn from a stored unigram at inference). Input for level k+1 is the cumulative reconstruction
+      sum_j Phi_j(Up_j(codebook_j[r_j])) area-resized to l_{k+1} positions and linearly projected, plus a learned level embedding. Output
+      heads are tied to the frozen codebook of the target level: logits = exp(s) * (2 z.E_j - ||E_j||^2) / mean(||E||^2) with z a 384-d
+      linear projection of the hidden state and s a learned scalar. Generation therefore takes 11 forward passes, not 12.
+    sources: [{source: ncm-repo, locator: "models/next_concept.py:9-34, 85-95, 210-218; models/quant.py:674-712 (read by assistant); unigram level-0 and mask details from subagent report, unchecked"}]
+    status: spot-checked
+
+  - id: C-NCM-019
+    type: derived
+    text: >-
+      From the config shapes, the released TinyStories tokenizer has 36,434,816 parameters and the generator 88,605,707, matching the
+      paper's 36.43M and 88.61M. Counts include the frozen codebooks (18.9M of the tokenizer).
+    sources: [{source: ncm-repo, locator: "shapes from subagent report; arithmetic re-derived by assistant"}, {source: ncm-paper, locator: "Tables 5-6"}]
+    status: source-stated
+    note: The agreement to four digits is strong evidence the subagent's shape reading is right, but the shapes themselves were not all read by us.
+
+  - id: C-OURS-005
+    type: derived
+    text: >-
+      Our multiscale VQ-VAE with the shared modern decoder block (RMSNorm, SwiGLU, no biases) at the paper's TinyStories tokenizer
+      configuration (d=384, K=12, V_k=4096, L=128, 1 decoder block, 6 heads) has 36,430,592 parameters, counting frozen codebooks,
+      against 36,434,816 for the released-code layout (difference 4,224, 0.012%). The block change therefore leaves the tokenizer
+      parameter-matched to the paper.
+    sources: [{source: ncm-paper, locator: "Table 5 (36.43M)"}, {source: ncm-repo, locator: "layout counted in C-NCM-019"}]
+    status: spot-checked
+    note: Computed with `VQVAE(TokConfig()).num_params()` from learn/ncm/vqvae.py on 2026-12-07.
+
+  - id: C-OURS-006
+    type: derived
+    text: >-
+      With the released level schedule (1, 8, 16, 24, 32, 40, 52, 64, 76, 92, 108, 128) the NCM generator processes 1 + 640 = 641
+      positions per 128-token training block (levels 1..11 sum to 640) and 640 trunk positions plus the prefix per generated sample in
+      11 passes, against 128 positions for an autoregressive model: about 5 times the trunk positions per sample at equal width and
+      depth, in 11 sequential passes instead of 128 sequential steps.
+    sources: [{source: ncm-repo, locator: "level list config/eval/tinystories.yaml:96-110; models/next_concept.py:85-95 (read by assistant)"}]
+    status: spot-checked
+    note: Arithmetic only. Measured speed and FLOPs are M3 work and belong to C-OURS-002.
+
+  - id: C-MM-001
+    type: source-claim
+    text: >-
+      minimind-3 (dense) is 64M parameters: 8 layers, hidden 768, 8 query / 4 KV heads, vocab 6,400, RMSNorm, SwiGLU,
+      RoPE base 1e6, QK-norm, tied embeddings, max positions 32,768; pretraining default LR 5e-4, batch 32 with 8
+      gradient-accumulation steps, max length 340.
+    sources: [{source: minimind-repo, locator: "model/model_minimind.py; trainer/train_pretrain.py; README_en Model section"}]
+    status: spot-checked
+
+  - id: C-MM-002
+    type: source-claim
+    text: >-
+      minimind README reports about 1.21 h pretraining (pretrain_t2t_mini) and 1.10 h SFT (sft_t2t_mini) for minimind-3 on
+      one RTX 3090. Unreproduced, on mostly Chinese data.
+    sources: [{source: minimind-repo, locator: "README_en, Training Cost table"}]
+    status: source-stated
+
+  - id: C-MM-003
+    type: source-claim
+    text: >-
+      minimind ships trainers for pretraining, full SFT, LoRA, distillation, DPO, PPO, GRPO and agent/tool-use RL, plus
+      tokenizer training, evaluation and serving scripts.
+    sources: [{source: minimind-repo, locator: "trainer/ and scripts/ directory listing"}]
+    status: spot-checked
+
+  - id: C-MM-004
+    type: source-claim
+    text: >-
+      minimind pretraining computes loss on every non-pad token; SFT computes loss only on assistant spans (labels are -100
+      elsewhere) found by matching the "<bos>assistant\n" start and "<eos>\n" end token patterns.
+    sources: [{source: minimind-repo, locator: "dataset/lm_dataset.py: PretrainDataset, SFTDataset.generate_labels"}]
+    status: spot-checked
+
+  - id: C-MM-005
+    type: source-claim
+    text: >-
+      minimind DPO loss is -logsigmoid(beta * ((pi_chosen - pi_rejected) - (ref_chosen - ref_rejected))) using summed
+      masked token log-probs per sequence, with a frozen reference model.
+    sources: [{source: minimind-repo, locator: "trainer/train_dpo.py: dpo_loss"}]
+    status: spot-checked
+
+  - id: C-MM-006
+    type: source-claim
+    text: >-
+      minimind distillation is off-policy forward-KL logit distillation on teacher-forced gold sequences:
+      loss = T^2 * KL(softmax(teacher/T) || softmax(student/T)) averaged over assistant-labelled positions, mixed with CE as
+      alpha*CE + (1-alpha)*distill. It needs per-position autoregressive conditionals, so it cannot be applied unchanged across
+      the AR/NCM boundary.
+    sources: [{source: minimind-repo, locator: "trainer/train_distillation.py:25-38 (read by assistant); alpha/temperature defaults from subagent report, unchecked"}]
+    status: spot-checked
+
+  - id: C-MM-007
+    type: source-claim
+    text: >-
+      minimind GRPO and agent-RL default to a CISPO-style loss per token: -(clamp(ratio, max=epsilon_high).detach() * A * logp
+      - beta * k3_KL), with k3_KL = exp(d) - d - 1 and d = ref_logp - logp, aggregated as a per-sequence token mean then a mean over
+      sequences; the alternative "grpo" option is the PPO clip. Advantages are group-normalised rewards.
+    sources: [{source: minimind-repo, locator: "trainer/train_grpo.py:126-138 (read by assistant)"}]
+    status: spot-checked
+
+  - id: C-MM-008
+    type: source-claim
+    text: >-
+      minimind LoRA attaches an adapter to every nn.Linear whose in_features equals out_features (shape-based selection, not a
+      named module list), so the targets silently change with the model configuration.
+    sources: [{source: minimind-repo, locator: "model/model_lora.py:22-27 (read by assistant)"}]
+    status: spot-checked
+
+  - id: C-MM-009
+    type: source-claim
+    text: >-
+      In minimind's agent-RL rollout the response mask is int(token != eos), so every EOS token the policy emits has mask 0 in the
+      loss mask built there. Whether this stops RL from shaping stopping behaviour depends on later truncation code that the
+      assistant did not read; the subagent report says it does.
+    sources: [{source: minimind-repo, locator: "trainer/train_agent.py:126 (read by assistant); consequence from subagent report, unchecked"}]
+    status: spot-checked
+
+  - id: C-MM-010
+    type: source-claim
+    text: >-
+      minimind's RL rewards are heuristics (length bands, think-tag format, repeated 3-gram penalty, tool-call count and
+      ground-truth matching) plus a learned reward model (an internlm2 1.8B reward model loaded with trust_remote_code). Nothing
+      is a verifiable reward. Fully from the subagent report.
+    sources: [{source: minimind-repo, locator: "trainer/train_grpo.py, train_agent.py, trainer_utils.py via subagent report (SUMMARISED, unchecked)"}]
+    status: source-stated
+
+  - id: C-OURS-001
+    type: our-result
+    text: >-
+      Our NCM generator reimplementation reproduces the released TinyStories checkpoint: same parameter shapes and, on fixed
+      input codes, the same per-level logits within numerical tolerance (parity check, milestone M2).
+    runs: []
+    status: pending-run
+
+  - id: C-OURS-002
+    type: our-result
+    text: >-
+      At matched data, parameter budget and training positions on TinyStories, we measure NCM and an autoregressive
+      baseline on generative perplexity, unigram entropy, sampling NFE and wall-clock (milestones M1-M3). Direction of the
+      difference is not yet known.
+    runs: []
+    status: pending-run
+
+  - id: C-OURS-003
+    type: our-result
+    text: >-
+      94.3% of the 21,990 TinyStories validation stories are longer than 128 tokens under our 8,192-token BPE (mean 212, median
+      185, 95th percentile 426), so NCM's fixed 128-token target truncates most stories. A fair AR comparison must use the same
+      128-token windows or report truncation.
+    runs: [shared-learn-probe-s0-709cf473]
+    status: reproduced
+
+  - id: C-OURS-004
+    type: our-result
+    text: >-
+      TinyStories (roneneldan/TinyStories at revision f54c09fd) contains exact duplicates across its own splits. Reading train shard 0
+      until 200,000 stories were kept, 3,245 rows were dropped: 700 identical (after whitespace cleaning) to a validation story, 2,500
+      duplicates within train, 45 empty. We drop all of them from train.
+    runs: [shared-learn-data-s0-02a524b3]
+    status: reproduced

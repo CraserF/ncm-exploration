@@ -1,0 +1,235 @@
+# Source registry. One entry per paper, repo, blog, dataset or model we rely on.
+# status scale (weakest to strongest): UNVERIFIED, SNIP, ABS, SUMMARISED, PDF-READ, CODE-READ, REPRODUCED
+#   SUMMARISED = read through a summarising tool/subagent (numbers second-hand; spot-check before citing)
+#   PDF-READ / CODE-READ = raw text or code read; `coverage` says exactly which parts
+# id_check: "confirmed" = id taken from the document itself or a link on a fetched page;
+#           "from-memory" = id written from memory, must be checked before any status above UNVERIFIED.
+# Lint: python -m ncmlab.cli refs lint     Regenerate refs.bib and llms.txt: python -m ncmlab.cli refs build
+
+sources:
+  - id: ncm-paper
+    kind: paper
+    title: "Next-Concept Modeling: Fast, Parallel Coarse-to-Fine Text Generation"
+    authors: "Kumbong, Khare, Mlauzi, Woen, Ding, Buchanan, Arora, Mirhoseini, Re"
+    year: 2026
+    arxiv: "2610.14162"
+    id_check: confirmed
+    url: https://arxiv.org/abs/2610.14162
+    status: PDF-READ
+    coverage: >-
+      Raw pdftotext of v1 (40 pages): abstract, sections 1-3 (method, Eq. 6-10, Alg. 1-2), section 4 prose,
+      conclusion, limitations, Appendix A (ELBO), B (dataset table), C (Tables 5 and 6 checked against rendered pages 23-24),
+      F.1, F.2 (attention, context encoder, loss weighting prose), F.3, F.4 prose, G (first part), H prose.
+      NOT read: Tables 2, 3, 8 numbers, all figures, rest of F.2, F.4 numbers, G tables, J samples, references (so the
+      TinyStories data preparation cited as FMLM+ [49] is unresolved). Text extraction scrambles figures and some tables.
+    verified_on: 2026-12-06
+    verified_by: "Claude (assistant), in session; user spot-check pending"
+    sha256: 708a029c7f53d4f9f04ca5c93865afc9b3b5414acab3d7d9b887f313d04a5b4d
+    used_for: [ncm-architecture, ncm-training-recipe, baseline-numbers]
+    notes: "PDF not kept in git (*.pdf ignored). Re-download from arxiv.org/pdf/2610.14162 and compare the sha256."
+
+  - id: ncm-repo
+    kind: repo
+    title: "HazyResearch/ncm (code release for Next-Concept Modeling)"
+    authors: "Kumbong et al."
+    year: 2026
+    url: https://github.com/HazyResearch/ncm
+    license: MIT
+    status: CODE-READ
+    coverage: >-
+      Commit 7250c427 (2026-12-05). Assistant: full file listing, grep for training-related code, config/eval/tinystories.yaml,
+      by line: models/quant.py:459-534 and 674-712, models/vae.py:160-175, models/next_concept.py:9-34, 85-95, 210-218.
+      Subagent report (untrusted; load-bearing parts checked, parameter counts reproduced to 4 digits): rest of quant.py, vae.py,
+      vqvae.py, next_concept.py, common.py, generation utilities. NOT read by anyone: tokenization/hf_tokenizer.py, utils/fast_generation.py,
+      kernels/, evaluation/, the other task configs.
+    verified_on: 2026-12-06
+    verified_by: "Claude (assistant), in session"
+    used_for: [ncm-architecture, parity-check, what-is-released]
+
+  - id: ncm-blog
+    kind: blog
+    title: "Next-Concept Modeling: Fast, Parallel Coarse-to-Fine Text Generation (Scaling Intelligence blog)"
+    authors: "Kumbong, Khare et al."
+    year: 2026
+    url: https://scalingintelligence.stanford.edu/blogs/ncm/
+    status: SUMMARISED
+    coverage: "One fetch through a summarising subagent; charts unreadable. Superseded by the paper for all numbers."
+    verified_on: 2026-12-06
+    verified_by: "Claude subagent (web-fetch)"
+    used_for: [overview]
+
+  - id: ncm-checkpoints
+    kind: model
+    title: "hazyresearch/ncm-checkpoints (released NCM tokenizers and generators)"
+    url: https://huggingface.co/hazyresearch/ncm-checkpoints
+    status: SNIP
+    coverage: "Layout (tinystories/, owt/, lm1b/{small,medium,large}, xsum/, wmt14/, sudoku/*) as listed in the repo README by a subagent. Nothing downloaded."
+    verified_on: 2026-12-06
+    verified_by: "Claude subagent report"
+    used_for: [parity-check]
+    notes: "Load only with torch.load(weights_only=True). Untrusted download."
+
+  - id: minimind-repo
+    kind: repo
+    title: "jingyaogong/minimind"
+    authors: "jingyaogong (GitHub handle)"
+    year: 2026
+    url: https://github.com/jingyaogong/minimind
+    license: Apache-2.0
+    status: CODE-READ
+    coverage: >-
+      Commit 96de892 (2026-11-26). Read: README_en sections (intro, tokenizer, data, model, training cost),
+      model/model_minimind.py (config, norm, RoPE, attention start), trainer/train_pretrain.py in full,
+      dataset/lm_dataset.py (pretrain, SFT label masking, DPO head), trainer/train_dpo.py (loss), and by line:
+      train_distillation.py:25-38, train_grpo.py:126-138, train_agent.py:124-128, model_lora.py:22-27.
+      Read by a subagent only (report untrusted; its four most surprising claims were then checked and held): model body
+      past attention, train_full_sft, train_lora, train_distillation, train_grpo, rollout_engine, train_agent,
+      trainer_utils, eval_toolcall. NOT read by anyone: train_ppo, train_tokenizer, the chat template, eval_llm, serving scripts.
+    verified_on: 2026-12-06
+    verified_by: "Claude (assistant), in session"
+    used_for: [pipeline-template]
+    notes: "Training data in the README is Chinese-heavy and partly distilled from hosted models: do not reuse its data."
+
+  - id: tinystories-paper
+    kind: paper
+    title: "TinyStories: How Small Can Language Models Be and Still Speak Coherent English?"
+    year: 2023
+    arxiv: "2305.07759"
+    id_check: confirmed
+    url: https://arxiv.org/abs/2305.07759
+    status: UNVERIFIED
+    coverage: "Id taken from the NCM blog's links. Title from memory. Not opened."
+    verified_on: 2026-12-06
+    used_for: [dataset]
+
+  - id: var-paper
+    kind: paper
+    title: "Visual Autoregressive Modeling: Scalable Image Generation via Next-Scale Prediction"
+    year: 2024
+    arxiv: "2404.02905"
+    id_check: confirmed
+    url: https://arxiv.org/abs/2404.02905
+    status: UNVERIFIED
+    coverage: "Id from the NCM blog (cited as the tokenizer's origin). Title from memory. Not opened."
+    verified_on: 2026-12-06
+    used_for: [ncm-lineage]
+
+  - id: mobilellm-paper
+    kind: paper
+    title: "MobileLLM: Optimizing Sub-billion Parameter Language Models for On-Device Use Cases"
+    year: 2024
+    arxiv: "2402.14905"
+    id_check: confirmed
+    url: https://arxiv.org/abs/2402.14905
+    status: UNVERIFIED
+    coverage: "Id from the minimind README link; its depth-over-width claim is only as relayed there. Title from memory. Not opened."
+    verified_on: 2026-12-06
+    used_for: [model-sizing]
+
+  - id: ppo-paper
+    kind: paper
+    title: "Proximal Policy Optimization Algorithms"
+    year: 2017
+    arxiv: "1707.06347"
+    id_check: confirmed
+    url: https://arxiv.org/abs/1707.06347
+    status: UNVERIFIED
+    coverage: "Id from the minimind README link. Title from memory. Not opened."
+    verified_on: 2026-12-06
+    used_for: [rl-stage]
+
+  - id: grpo-paper
+    kind: paper
+    title: "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models (introduces GRPO)"
+    year: 2024
+    arxiv: "2402.03300"
+    id_check: confirmed
+    url: https://arxiv.org/abs/2402.03300
+    status: UNVERIFIED
+    coverage: "Id from the minimind README link labelled GRPO. Title from memory. Not opened."
+    verified_on: 2026-12-06
+    used_for: [rl-stage]
+
+  - id: cispo-paper
+    kind: paper
+    title: "CISPO (Clipped Importance Sampling Policy Optimization): title not checked"
+    year: 2025
+    arxiv: "2506.13585"
+    id_check: confirmed
+    url: https://huggingface.co/papers/2506.13585
+    status: UNVERIFIED
+    coverage: "Id from the minimind README link. Not opened; title and authors unknown."
+    verified_on: 2026-12-06
+    used_for: [rl-stage]
+
+  - id: dpo-paper
+    kind: paper
+    title: "Direct Preference Optimization: Your Language Model is Secretly a Reward Model"
+    year: 2023
+    arxiv: "2305.18290"
+    id_check: from-memory
+    url: https://arxiv.org/abs/2305.18290
+    status: UNVERIFIED
+    coverage: "Everything from memory, including the id. Confirm before citing."
+    verified_on: 2026-12-06
+    used_for: [preference-stage]
+
+  - id: lora-paper
+    kind: paper
+    title: "LoRA: Low-Rank Adaptation of Large Language Models"
+    year: 2021
+    arxiv: "2106.09685"
+    id_check: from-memory
+    url: https://arxiv.org/abs/2106.09685
+    status: UNVERIFIED
+    coverage: "Everything from memory, including the id. Confirm before citing."
+    verified_on: 2026-12-06
+    used_for: [lora-stage]
+
+  - id: vqvae-paper
+    kind: paper
+    title: "Neural Discrete Representation Learning"
+    year: 2017
+    arxiv: "1711.00937"
+    id_check: from-memory
+    url: https://arxiv.org/abs/1711.00937
+    status: UNVERIFIED
+    coverage: "Everything from memory, including the id. Confirm before citing."
+    verified_on: 2026-12-06
+    used_for: [vq-tokenizer]
+
+  - id: nested-dropout-paper
+    kind: paper
+    title: "Learning Ordered Representations with Nested Dropout"
+    year: 2014
+    arxiv: "1402.0915"
+    id_check: from-memory
+    url: https://arxiv.org/abs/1402.0915
+    status: UNVERIFIED
+    coverage: "Everything from memory, including the id. NCM cites it as its nested-dropout source (reference number 39 in v1); match that reference entry before citing."
+    verified_on: 2026-12-06
+    used_for: [vq-tokenizer]
+
+  - id: distillation-paper
+    kind: paper
+    title: "Distilling the Knowledge in a Neural Network"
+    year: 2015
+    arxiv: "1503.02531"
+    id_check: from-memory
+    url: https://arxiv.org/abs/1503.02531
+    status: UNVERIFIED
+    coverage: "Everything from memory, including the id. Confirm before citing."
+    verified_on: 2026-12-06
+    used_for: [distill-stage]
+
+  - id: toolformer-paper
+    kind: paper
+    title: "Toolformer: Language Models Can Teach Themselves to Use Tools"
+    year: 2023
+    arxiv: "2302.04761"
+    id_check: from-memory
+    url: https://arxiv.org/abs/2302.04761
+    status: UNVERIFIED
+    coverage: "Everything from memory, including the id. Confirm before citing. Tool-use literature scan still to do (M8)."
+    verified_on: 2026-12-06
+    used_for: [tool-use-stage]
