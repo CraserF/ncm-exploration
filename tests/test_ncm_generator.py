@@ -129,3 +129,19 @@ def test_generation_shapes_determinism_and_unigram():
     assert [i.shape[1] for i in idx] == list(LEVELS)
     assert (idx[0] == 0).float().mean() > 0.9                 # unigram dominated by code 0
     assert g.generate(tok, 2, pre[:2], temperature=0).shape == (2, 16)
+
+
+def test_generation_pass_matches_training_forward():
+    """The per-level inference pass must give the same logits as the training forward on the same inputs. Found by the
+    parity work: generation once let the prefix attend to the level being sampled, which training never does."""
+    torch.manual_seed(2)
+    tok = tok_small()
+    g = gen_small(tok).eval()
+    _, idx, prefix, cond, _ = make_batch(tok)
+    ref, _ = g(prefix, cond)
+    z_hat = torch.zeros(prefix.size(0), g.c.tok_dim, g.c.levels[-1])
+    for k in range(len(LEVELS) - 1):
+        z_hat = z_hat + tok.quant.contribution(tok.quant.codebooks[k].data[idx[k]], k)
+        lg = g._head(g.level_hidden(g.wte(prefix), z_hat, k), k)
+        assert torch.allclose(lg, ref[k], atol=1e-4), f"level {k + 1}: max diff {(lg - ref[k]).abs().max().item():.2e}"
+

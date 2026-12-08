@@ -160,9 +160,9 @@ claims:
       In the released TinyStories config the VQ-VAE encoder is only dropout(token_embedding + learned_position_embedding): no attention
       blocks or convolutions run (0 encoder blocks, as in the paper's Table 5). The decoder is bidirectional attention with no positional
       encoding of its own, so position must be carried through the latent.
-    sources: [{source: ncm-repo, locator: "models/vae.py:160-175 (encoder forward, read by assistant); decoder details from subagent report, unchecked"}]
+    sources: [{source: ncm-repo, locator: "models/vae.py:29-70 (SelfAttention: SDPA, no mask, not causal), 89-100 (Block), 102-179 (Encoder), 198-240 (Decoder), read by assistant 2026-12-08; no decoder.wpe key in the released checkpoint"}]
     status: spot-checked
-    note: Config defaults enc_layers/enc_conv_layers = 0 and the decoder structure rest on the subagent report; consistent with paper Table 5.
+    note: Decoder structure now read directly (vae.py has its own Block and SelfAttention, separate from models/common.py), and the checkpoint's key list agrees (encoder.wte/wpe only; decoder.middle_block, ln_f, output_layer).
 
   - id: C-NCM-017
     type: source-claim
@@ -200,13 +200,13 @@ claims:
   - id: C-OURS-005
     type: derived
     text: >-
-      Our multiscale VQ-VAE with the shared modern decoder block (RMSNorm, SwiGLU, no biases) at the paper's TinyStories tokenizer
-      configuration (d=384, K=12, V_k=4096, L=128, 1 decoder block, 6 heads) has 36,430,592 parameters, counting frozen codebooks,
-      against 36,434,816 for the released-code layout (difference 4,224, 0.012%). The block change therefore leaves the tokenizer
-      parameter-matched to the paper.
+      Our multiscale VQ-VAE at the paper's TinyStories tokenizer configuration (d=384, K=12, V_k=4096, L=128, 1 decoder block, 6 heads) has
+      36,430,592 parameters with the shared modern decoder block (RMSNorm, SwiGLU, no biases), 4,224 (0.012%) fewer than the released
+      layout. With the paper block variant (LayerNorm, GELU 4x, biases) our code has exactly 36,434,816 tokenizer and 88,605,707 generator
+      parameters, equal to the released checkpoint's tensors (tests/test_released_parity.py).
     sources: [{source: ncm-paper, locator: "Table 5 (36.43M)"}, {source: ncm-repo, locator: "layout counted in C-NCM-019"}]
     status: spot-checked
-    note: Computed with `VQVAE(TokConfig()).num_params()` from learn/ncm/vqvae.py on 2026-12-07.
+    note: Computed with `VQVAE(TokConfig()).num_params()` and `VQVAE(released.tokenizer_config()).num_params()`. The generator count with the modern block has not been recorded here.
 
   - id: C-OURS-006
     type: derived
@@ -308,10 +308,35 @@ claims:
   - id: C-OURS-001
     type: our-result
     text: >-
-      Our NCM generator reimplementation reproduces the released TinyStories checkpoint: same parameter shapes and, on fixed
-      input codes, the same per-level logits within numerical tolerance (parity check, milestone M2).
-    runs: []
-    status: pending-run
+      Our inference mechanics reproduce the released TinyStories NCM behaviourally. The released tokenizer and generator weights, loaded
+      into our code with the paper block, give: attention mask and level ids identical to the checkpoint's stored buffers; 12-level
+      reconstruction accuracy 1.000 and 11-level 0.995 on 128 validation openings; teacher-forced code accuracy rising from 0.00 (first
+      level) to 0.92 (last); and coherent TinyStories text from our unigram + 11-pass sampler and decoder. Breaking one mechanic at a time
+      lowers teacher-forced accuracy (rotary base 1e5 -> 1e4: mean 0.547 -> 0.475; no level embedding: 0.075). NOT shown: numerical
+      equality of logits (no reference logits; the released code was not run), generative perplexity, or anything about training.
+    runs: [ncm-learn-eval-s0-7a8ddc34]
+    status: reproduced
+    note: >-
+      Behavioural, not numerical. One checkpoint, one seed for sampling, 128 openings (our cleaning and the released BPE encoder rebuilt
+      from its merges; the authors' data preparation is unknown). The sensitivity test is a scratch script, summarised in docs/log/2026-12-06.md,
+      not a recorded run. Closes the "same shapes" half of the original claim exactly (see C-OURS-005, C-NCM-019).
+
+  - id: C-OURS-007
+    type: our-result
+    text: >-
+      Our Gen-PPL scorer, run on samples from the released TinyStories NCM (our sampler, paper block), gives 15.27 +/- 0.25 (sd over the five
+      released seeds, 256 samples each, GPT-2-large as reference, token-weighted over the corpus) against the paper's Table 8 value of 15.41
+      for NCM with 12 NFE: 0.9 percent below, inside one seed sd. Unigram entropy 3.964 against 3.98. The same scorer does NOT reproduce the
+      paper's Data row: real validation text scores 6.82 on story openings and 8.09 on random 128-token windows (entropy 3.99), against 9.67
+      (entropy 3.96). So the NCM row matches and the Data row does not; the paper's data windowing is unknown.
+    runs: [ncm-learn-eval-s42-3bff373d, ncm-learn-eval-s42-7fce268a]
+    status: reproduced
+    note: >-
+      Table 8 values are text-extracted from the PDF, not checked on a rendered page. Reference LM loaded in fp16 on MPS; fp16 and fp32 agree
+      to two decimals on real text (exploratory probe, not a recorded run). Two earlier records (ncm-learn-eval-s42-9860f2c2, -77bf4eb6) used
+      unseeded sampling on MPS (14.49 for one run, 15.07 for five) and are not reproducible; the seeded runs replace them. Run 7fce268a repeats
+      seed 42 and returns the same 15.10 as the five-seed run. Entropy is over the generator's token ids; the paper's definition is not stated.
+      Closes the Gen-PPL scorer calibration; says nothing about our own trained models.
 
   - id: C-OURS-002
     type: our-result

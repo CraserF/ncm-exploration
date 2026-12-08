@@ -18,7 +18,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from learn.common.blocks import Block, RMSNorm, rope_table
+from learn.common.blocks import RMSNorm, make_block, rope_table
 
 
 @dataclass
@@ -42,6 +42,7 @@ class TokConfig:
     fine_drop_prob: float = 0.5            # chance, per forward call, of truncating the hierarchy the decoder sees
     fine_drop_loss_on: str = "full"        # "full": VQ terms on the whole hierarchy (released code); "truncated": on the kept levels
     cascade_stride_base: int = 4           # level 0 uses a learned strided conv cascade, as released
+    block: str = "modern"                  # "paper" = the released LayerNorm/GELU block, no rotary positions in the decoder (parity only)
 
     @property
     def head_dim(self) -> int:
@@ -119,7 +120,7 @@ class Phi(nn.Module):
         self.conv = nn.Conv1d(dim, dim, kernel_size=3, padding=1)
 
     def forward(self, h: torch.Tensor) -> torch.Tensor:  # (B, dim, L)
-        return self.ratio * h + (1 - self.ratio) * self.conv(h)
+        return (1 - self.ratio) * h + self.ratio * self.conv(h)   # as released: h*(1-r) + conv(h)*r
 
 
 class MultiscaleQuantizer(nn.Module):
@@ -234,8 +235,8 @@ class VQVAE(nn.Module):
         self.drop = nn.Dropout(c.dropout)
         self.norm_in = nn.GroupNorm(8, c.dim, affine=False)
         self.quant = MultiscaleQuantizer(c)
-        self.dec_blocks = nn.ModuleList(Block(c) for _ in range(c.dec_layers))
-        self.dec_norm = RMSNorm(c.dim, c.norm_eps)
+        self.dec_blocks = nn.ModuleList(make_block(c) for _ in range(c.dec_layers))
+        self.dec_norm = nn.LayerNorm(c.dim, eps=c.norm_eps, bias=False) if c.block == "paper" else RMSNorm(c.dim, c.norm_eps)
         self.out = nn.Linear(c.dim, c.vocab_size, bias=False)
         cos, sin = rope_table(c.head_dim, c.seq_len, c.rope_theta)
         self.register_buffer("cos", cos, persistent=False)
@@ -251,7 +252,8 @@ class VQVAE(nn.Module):
     def decode(self, z_hat: torch.Tensor) -> torch.Tensor:
         x = z_hat
         for b in self.dec_blocks:
-            x = b(x, self.cos, self.sin, causal=False)      # bidirectional: every position sees the whole reconstruction
+            cos, sin = (None, None) if self.c.block == "paper" else (self.cos, self.sin)   # released decoder has no rotary positions
+            x = b(x, cos, sin, causal=False)                # bidirectional: every position sees the whole reconstruction
         return self.out(self.dec_norm(x))
 
     def forward(self, ids: torch.Tensor):

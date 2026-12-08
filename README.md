@@ -6,7 +6,7 @@ generator, and put it through every stage that a small autoregressive LLM goes t
 distillation, preference optimisation, reinforcement learning and tool use. Compare it with an autoregressive
 baseline at each stage. Keep every source, claim and run traceable so the work can be published and reproduced.
 
-Status: **M0 (harness) and M1 (autoregressive `learn/` arm) done locally. M2 (NCM `learn/` arm) in progress: tokenizer and generator train; parity check, Gen-PPL and `research/` versions are not built. Both Colab notebooks are written but unrun.** Plan: [`docs/roadmap.md`](docs/roadmap.md).
+Status: **M0 (harness) and M1 (autoregressive `learn/` arm) done locally. M2 (NCM `learn/` arm) nearly done: tokenizer and generator train, and our inference code reproduces the released TinyStories checkpoint behaviourally; the Gen-PPL scorer is calibrated on the released checkpoint (NCM row matches the paper, Data row does not); a sizing probe and the `research/` versions are not built. Both Colab notebooks are written but unrun.** Plan: [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Three deliverables
 

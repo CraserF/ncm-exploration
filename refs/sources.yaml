@@ -62,12 +62,32 @@ sources:
     kind: model
     title: "hazyresearch/ncm-checkpoints (released NCM tokenizers and generators)"
     url: https://huggingface.co/hazyresearch/ncm-checkpoints
-    status: SNIP
-    coverage: "Layout (tinystories/, owt/, lm1b/{small,medium,large}, xsum/, wmt14/, sudoku/*) as listed in the repo README by a subagent. Nothing downloaded."
-    verified_on: 2026-12-06
-    verified_by: "Claude subagent report"
+    license: MIT
+    status: CODE-READ
+    coverage: >-
+      Revision 171e156f (HF API: licence mit). Downloaded and loaded with weights_only=True: tinystories/{config.yaml, tokenizer.pt,
+      generator.pt, bpe_vocab_8192.pickle, bpe_merges_8192.pickle} (sha256 in runs/runs.jsonl, run ncm-learn-eval-s0-*). Every state-dict key and
+      shape listed and mapped onto our paper-block code; BPE pickles disassembled with pickletools (data only, no callables) and read through
+      a global-refusing unpickler. Other subdirectories (owt, lm1b, xsum, wmt14, sudoku) not downloaded. Weights are not redistributed.
+    verified_on: 2026-12-08
+    verified_by: "Claude (assistant), in session"
     used_for: [parity-check]
-    notes: "Load only with torch.load(weights_only=True). Untrusted download."
+    notes: "Load only with torch.load(weights_only=True). Untrusted download. Parity result: runs/runs.jsonl, claim C-OURS-001."
+
+  - id: gpt2-large
+    kind: model
+    title: "openai-community/gpt2-large (reference LM for Gen-PPL)"
+    url: https://huggingface.co/openai-community/gpt2-large
+    license: MIT
+    status: ABS
+    coverage: >-
+      Revision 32b71b12 (HF API: licence mit). Downloaded to its own scratch directory (config, tokenizer files, model.safetensors; sha256 in
+      the run records, run ncm-learn-eval-s42-*) and loaded as safetensors, never as a pickle. Model card not read. Used only as the fixed
+      scoring model for generative perplexity, as in the released NCM evaluation config. Weights are not redistributed.
+    verified_on: 2026-12-08
+    verified_by: "Claude (assistant), in session"
+    used_for: [gen-ppl]
+    notes: "About 774M parameters (36 layers, width 1280). fp16 on MPS and fp32 on CPU agree to two decimals on real text (exploratory probe, docs/log/2026-12-08.md)."
 
   - id: minimind-repo
     kind: repo

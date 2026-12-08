@@ -109,3 +109,12 @@ Verified by us against the code: [claim:C-NCM-016], [claim:C-NCM-017], [claim:C-
 Not read: figures; Tables 2, 3 and 8 numbers; Appendix A (ELBO), F.2 (transformer ablations), F.4 (sampling), G, H, J.
 Subagent-only (unchecked): details of `next_concept.py`, `vqvae.py` and the generation configs beyond the TinyStories
 YAML. Update the `coverage` field in `refs/sources.yaml` as these get read.
+
+## Released TinyStories checkpoint, as loaded (2026-12-08)
+
+config.yaml: generator 12 layers, 12 heads, width 768, biases, no dropout, `prefix_len` 1 with a raw-token prefix (the end-of-text token embedded by the
+tokenizer's own embedding table, no position), rotary base 100000, QK-norm, level embedding, block-diagonal mask, heads tied to the codebooks with a learned
+scale, `predict_level0: false` (level 0 comes from a stored unigram over 4096 codes, 3237 of them non-zero). `context_length: 129` in the config is not the
+sequence length the weights use (the stored mask is 641 x 641). Tokenizer: 12 levels, 4096 codes, d = 384, learned stride cascade at level 0 only, one
+bidirectional decoder block of 6 heads with no rotary or learned positions, `n_layers: 6` there means heads. Sampling defaults: temperature 1, no top-k, no
+top-p. Special tokens: end-of-text id 0, pad id 1. All of this is verified by loading the weights into our code (claim C-OURS-001).

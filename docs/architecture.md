@@ -43,7 +43,17 @@ Pre-norm RMSNorm, rotary positions, grouped-query attention with per-head QK-nor
 NCM generator and the NCM tokenizer's decoder, so the arms differ in how they generate and not in the block (decision
 2026-12-07). `Attention.forward(x, cos, sin, mask, causal)` takes rotary tables already indexed per position, which is how the
 generator restarts positions inside each level. The paper's own block (LayerNorm, GELU, full multi-head attention, biases)
-is deliberately not used; a `paper` variant will exist only for the parity test against the released checkpoint.
+is deliberately not used for results. `PaperBlock` (same file, `make_block` picks it when a config says `block: paper`) reproduces it, with the
+released parameter names, so the released weights load by renaming; it exists only for the parity check below.
+
+## Parity with the released checkpoint (`learn/ncm/released.py`, `learn/ncm/parity_released.py`)
+
+The released TinyStories tokenizer and generator (MIT) are loaded into our classes with `block="paper"`: our quantizer, decoder, masks, tied
+heads and K-pass sampler running on the authors' weights. Checks, in order: stored mask and level-id buffers equal ours; reconstruction accuracy
+by number of levels on real validation openings; teacher-forced code accuracy per level; sampled text. Result and its limits: claim C-OURS-001
+(behavioural, not numerical: the released code was read, never run, so there are no reference logits). With the paper block our parameter counts
+equal the released ones exactly (36,434,816 and 88,605,707). The check found one bug in our own generate path (the prefix attended to the level
+being sampled, which training forbids); `tests/test_ncm_generator.py::test_generation_pass_matches_training_forward` now guards it.
 
 ## AR arm (`learn/ar/model.py`)
 
@@ -88,5 +98,4 @@ decoder and take the argmax token. That is 11 generator passes plus one decoder 
 
 ## Not yet built
 
-Paper-block parity with the released checkpoint (claim C-OURS-001), Gen-PPL against a reference LM, `research/` versions,
-SFT onward. See `docs/roadmap.md`.
+`research/` versions, SFT onward. Gen-PPL is built (`learn/common/genppl.py`) and calibrated on the released checkpoint only; it has not yet scored a model we trained. See `docs/roadmap.md`.

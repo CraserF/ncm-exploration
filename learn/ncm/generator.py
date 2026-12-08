@@ -18,7 +18,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from learn.common.blocks import Block, RMSNorm, rope_table
+from learn.common.blocks import RMSNorm, make_block, rope_table
 
 from .vqvae import VQVAE, area_resize
 
@@ -39,6 +39,7 @@ class GenConfig:
     alpha: float = 0.0                # level weighting w_k ~ l_k^-alpha; 0 = plain ELBO weighting (paper: not critical, C-NCM-011)
     corrupt_hi: float = 0.75          # corruption rate on the first conditioning level, falling linearly to corrupt_lo on the last;
     corrupt_lo: float = 0.25          # mean 0.5 as the paper states; the exact schedule is unknown (our choice)
+    block: str = "modern"             # "paper" = released block (LayerNorm, GELU, biases, 4x); only for the parity check
 
     @property
     def head_dim(self) -> int:
@@ -78,10 +79,11 @@ class NCMGenerator(nn.Module):
         self.c = c
         n = c.K - 1
         assert len(codebooks) == n
-        self.wte = nn.Linear(c.tok_dim, c.dim, bias=False)        # latent vectors (and the prefix) -> model width
+        paper = c.block == "paper"
+        self.wte = nn.Linear(c.tok_dim, c.dim, bias=paper)        # latent vectors (and the prefix) -> model width
         self.wle = nn.Embedding(n, c.dim)                          # which level a position belongs to
-        self.blocks = nn.ModuleList(Block(c) for _ in range(c.layers))
-        self.norm = RMSNorm(c.dim, c.norm_eps)
+        self.blocks = nn.ModuleList(make_block(c) for _ in range(c.layers))
+        self.norm = nn.LayerNorm(c.dim, eps=c.norm_eps) if paper else RMSNorm(c.dim, c.norm_eps)
         self.proj = nn.ModuleList(nn.Linear(c.dim, c.tok_dim, bias=False) for _ in range(n))  # one head per level
         self.log_inv_T = nn.Parameter(torch.zeros(n))              # learned sharpness of each level's distance-softmax
         for j, E in enumerate(codebooks):
@@ -99,7 +101,7 @@ class NCMGenerator(nn.Module):
         self.register_buffer("level_ids", torch.cat([torch.full((s,), j) for j, s in enumerate(c.levels[1:])]), persistent=False)
         self.apply(self._init)
         for b in self.blocks:
-            for w in (b.attn.o.weight, b.ffn.down.weight):
+            for w in ((b.attn.c_proj.weight, b.mlp.c_proj.weight) if paper else (b.attn.o.weight, b.ffn.down.weight)):
                 nn.init.normal_(w, std=0.02 / math.sqrt(2 * c.layers))
 
     @staticmethod
@@ -172,6 +174,19 @@ class NCMGenerator(nn.Module):
     def observe_level0(self, idx0: torch.Tensor) -> None:
         self.level0_counts.index_add_(0, idx0.reshape(-1), torch.ones(idx0.numel(), device=idx0.device))
 
+    def level_hidden(self, prefix: torch.Tensor, z_hat: torch.Tensor, k: int) -> torch.Tensor:
+        """Hidden states (n, l_{k+1}, dim) for level k+1, given the prefix embeddings (n, P, dim) and the cumulative
+        reconstruction z_hat (n, tok_dim, L). One inference pass; uses the same mask as training, restricted to this level:
+        the prefix sees only itself, the level sees the prefix and itself."""
+        c, P = self.c, self.c.prefix_len
+        l = c.levels[k + 1]
+        inp = area_resize(z_hat, l).transpose(1, 2)                                    # (n, l, D)
+        x = torch.cat([prefix, self.wte(inp) + self.wle.weight[k]], dim=1)
+        pos = torch.cat([torch.arange(P), torch.arange(l)]).to(x.device)
+        mask = torch.ones(P + l, P + l, dtype=torch.bool, device=x.device)
+        mask[:P, P:] = False                                                           # prefix must not see the level
+        return self._trunk(x, self.cos_tab[pos], self.sin_tab[pos], mask[None, None])[:, P:]
+
     # ---- generation ----------------------------------------------------------------------------------------------
     @torch.no_grad()
     def generate(self, tok: VQVAE, n: int, prefix_ids: torch.Tensor, temperature: float = 1.0, top_k: int | None = None,
@@ -189,11 +204,7 @@ class NCMGenerator(nn.Module):
         for k in range(c.K - 1):
             z_hat = z_hat + q.contribution(q.codebooks[k].data[idx[k]], k)
             l = c.levels[k + 1]
-            inp = area_resize(z_hat, l).transpose(1, 2)                                    # (n, l, D)
-            x = torch.cat([prefix, self.wte(inp) + self.wle.weight[k]], dim=1)
-            pos = torch.cat([torch.arange(P), torch.arange(l)]).to(dev)
-            cos, sin = self.cos_tab[pos], self.sin_tab[pos]
-            h = self._trunk(x, cos, sin, None)[:, P:]                                      # full attention inside this pass
+            h = self.level_hidden(prefix, z_hat, k)
             lg = self._head(h, k).float() / max(temperature, 1e-6)
             if top_k:
                 lg = lg.masked_fill(lg < lg.topk(top_k, -1).values[..., -1:], float("-inf"))

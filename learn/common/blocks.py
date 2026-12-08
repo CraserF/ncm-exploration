@@ -89,3 +89,59 @@ class Block(nn.Module):
     def forward(self, x, cos, sin, mask=None, causal=True):
         x = x + self.attn(self.attn_norm(x), cos, sin, mask, causal)  # pre-norm: normalise the branch input, add to the stream
         return x + self.ffn(self.ffn_norm(x))
+
+
+# ---- the released NCM block ("paper" variant) -------------------------------------------------------------------------
+# Used only to load the released TinyStories checkpoint for the parity check (docs/notes/ncm-paper.md): pre-norm
+# LayerNorm with bias (eps 1e-6), fused qkv projection with biases, full multi-head attention with per-head RMS QK-norm
+# applied before RoPE, GELU MLP, 4x width. Parameter names match the released state dict so weights load by renaming only.
+# Config: dim, heads, head_dim, ffn_dim, norm_eps. `cos`/`sin` None means no rotary positions (the released tokenizer
+# decoder has none).
+
+
+class PaperAttention(nn.Module):
+    def __init__(self, c):
+        super().__init__()
+        assert c.dim % c.heads == 0
+        self.c = c
+        self.c_attn = nn.Linear(c.dim, 3 * c.dim, bias=True)
+        self.c_proj = nn.Linear(c.dim, c.dim, bias=True)
+        self.q_norm = RMSNorm(c.head_dim, c.norm_eps)
+        self.k_norm = RMSNorm(c.head_dim, c.norm_eps)
+
+    def forward(self, x, cos, sin, mask=None, causal=True):
+        B, T, C = x.shape
+        h, hd = self.c.heads, self.c.head_dim
+        q, k, v = (t.view(B, T, h, hd).transpose(1, 2) for t in self.c_attn(x).split(C, dim=2))
+        q, k = self.q_norm(q), self.k_norm(k)
+        if cos is not None:
+            q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
+        y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, is_causal=causal and mask is None)
+        return self.c_proj(y.transpose(1, 2).reshape(B, T, C))
+
+
+class PaperMLP(nn.Module):
+    def __init__(self, c):
+        super().__init__()
+        self.c_fc = nn.Linear(c.dim, c.ffn_dim, bias=True)
+        self.c_proj = nn.Linear(c.ffn_dim, c.dim, bias=True)
+
+    def forward(self, x):
+        return self.c_proj(F.gelu(self.c_fc(x)))
+
+
+class PaperBlock(nn.Module):
+    def __init__(self, c):
+        super().__init__()
+        self.ln_1, self.attn = nn.LayerNorm(c.dim, eps=c.norm_eps), PaperAttention(c)
+        self.ln_2, self.mlp = nn.LayerNorm(c.dim, eps=c.norm_eps), PaperMLP(c)
+
+    def forward(self, x, cos, sin, mask=None, causal=True):
+        x = x + self.attn(self.ln_1(x), cos, sin, mask, causal)
+        return x + self.mlp(self.ln_2(x))
+
+
+def make_block(c):
+    """Block factory: c.block is "modern" (default; both arms) or "paper" (parity with the released checkpoint only)."""
+    return PaperBlock(c) if getattr(c, "block", "modern") == "paper" else Block(c)
+

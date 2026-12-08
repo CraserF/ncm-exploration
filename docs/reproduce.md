@@ -60,10 +60,38 @@ Needs step 3's checkpoint (its sha256 is stored in the run record). See `tutoria
 `runs/runs.jsonl` gains one line per run with config, config hash, git commit, dirty flag, environment, metrics and samples. `python
 -m ncmlab.cli runs lint` validates them. Run ids end with the config hash, so a changed setting is a new run.
 
+## 6. Parity with the released TinyStories checkpoint
+
+```sh
+uv pip install --python .venv/bin/python regex
+# download hazyresearch/ncm-checkpoints at revision 171e156fdf51d73e5013087e8eb45eb68c31fd39, subfolder tinystories/, into a directory
+# OUTSIDE the repo (about 580 MB: tokenizer.pt, generator.pt, config.yaml, the two BPE pickles)
+.venv/bin/python -m learn.ncm.parity_released --ckpt-dir /path/to/tinystories --windows 128 --samples 8
+```
+
+Expected (CPU, about 1 minute): mask and level ids equal; tokenizer reconstruction accuracy 0.107 / 0.163 / 0.79 / 0.995 / 1.000 from 1 / 2 / 6 /
+11 / 12 levels; teacher-forced code accuracy 0.00 at the first level rising to 0.92 at the last; eight coherent but imperfect TinyStories texts
+(local word slips, such as "to Ben her new doll"). Sampling is seeded, but the exact text may differ across torch versions. The run is appended to
+`runs/runs.jsonl` with the file hashes. Not shown here: logit-level equality (see section 7 for generative perplexity).
+
+## 7. Gen-PPL calibration on the released checkpoint
+
+```sh
+# download openai-community/gpt2-large (MIT, revision 32b71b12, safetensors only) into its own directory OUTSIDE the repo (about 3 GB)
+PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.6 PYTORCH_MPS_LOW_WATERMARK_RATIO=0.4 \
+.venv/bin/python -m learn.ncm.genppl_released --ckpt-dir /path/to/tinystories --ref-dir /path/to/gpt2-large \
+    --device mps --gen-batch 16 --score-batch 8 --ref-dtype float16
+```
+
+Expected (MPS, about 4 minutes, a 16 GB Mac): five seeds, 256 samples each, mean Gen-PPL 15.27 +/- 0.25 (sd over seeds), entropy 3.964; real
+validation openings 6.82. Paper Table 8: NCM 15.41, Data 9.67 (text-extracted values). Seeds are honoured on MPS through the global stream;
+the same seed and batch size give the same number. The default `--gen-batch 64` with fp32 reference weights drove a 16 GB machine into swap:
+do not use it there. `--ref-dtype float32` is the released setting; fp16 gave the same real-text value to two decimals.
+
 ## Not verified
 
 - **Colab.** `notebooks/01_ar_pretrain.ipynb` is written but never executed on Colab, and `REPO_URL` is a placeholder because the repo
   is not hosted anywhere yet. Treat the notebook as untested until a run record from Colab exists.
 - **Determinism on GPUs.** Resume is bit-exact on CPU only; CUDA and MPS kernels are not bitwise repeatable.
-- **Parity with the released NCM checkpoint** (claim C-OURS-001) and **Gen-PPL** against a reference language model: not built yet.
+- **Gen-PPL** is calibrated on the released checkpoint only (section 7); it has not scored a model we trained. Parity with the released checkpoint is behavioural only (section 6).
 - Seeds: all runs above use seed 0 only.
