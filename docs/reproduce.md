@@ -88,9 +88,20 @@ validation openings 6.82. Paper Table 8: NCM 15.41, Data 9.67 (text-extracted va
 the same seed and batch size give the same number. The default `--gen-batch 64` with fp32 reference weights drove a 16 GB machine into swap:
 do not use it there. `--ref-dtype float32` is the released setting; fp16 gave the same real-text value to two decimals.
 
+## 8. Sizing probe
+
+```sh
+.venv/bin/python -m learn.ncm.sizing_probe --device mps --sizes 256:4:4 384:6:6 512:8:8 768:12:12 --batches 4
+```
+
+Expected (Apple M4, MPS, fp32, about 3 minutes): the NCM generator step takes 5.66 / 5.32 / 5.09 / 4.72 times the AR step at the four sizes, for 5.01 times
+the positions; the 768 x 12 generator needs about 5 GB at batch 4 and does not fit at batch 8 under `PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.6` (set
+`PYTORCH_MPS_LOW_WATERMARK_RATIO=0.4` with it). On a GPU use `notebooks/03_sizing_probe.ipynb` (bf16, batch sweep, optional `torch.compile`); an out-of-memory
+batch is recorded as an error row, and a crash is recorded as a failed run.
+
 ## Not verified
 
-- **Colab.** `notebooks/01_ar_pretrain.ipynb` is written but never executed on Colab, and `REPO_URL` is a placeholder because the repo
+- **Colab.** `notebooks/01_ar_pretrain.ipynb`, `02_ncm_train.ipynb` and `03_sizing_probe.ipynb` are written but never executed on Colab, and `REPO_URL` is a placeholder because the repo
   is not hosted anywhere yet. Treat the notebook as untested until a run record from Colab exists.
 - **Determinism on GPUs.** Resume is bit-exact on CPU only; CUDA and MPS kernels are not bitwise repeatable.
 - **Gen-PPL** is calibrated on the released checkpoint only (section 7); it has not scored a model we trained. Parity with the released checkpoint is behavioural only (section 6).
