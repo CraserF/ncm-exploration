@@ -38,7 +38,7 @@ class TokConfig:
     ema_decay: float = 0.95
     ema_eps: float = 1e-5
     commitment: float = 0.25
-    phi_ratio: float = 0.5                 # z += ratio*h + (1-ratio)*conv3(h), per level
+    phi_ratio: float = 0.5                 # z += (1-ratio)*h + ratio*conv3(h), per level (released form)
     fine_drop_prob: float = 0.5            # chance, per forward call, of truncating the hierarchy the decoder sees
     fine_drop_loss_on: str = "full"        # "full": VQ terms on the whole hierarchy (released code); "truncated": on the kept levels
     cascade_stride_base: int = 4           # level 0 uses a learned strided conv cascade, as released

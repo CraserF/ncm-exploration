@@ -338,6 +338,20 @@ claims:
       seed 42 and returns the same 15.10 as the five-seed run. Entropy is over the generator's token ids; the paper's definition is not stated.
       Closes the Gen-PPL scorer calibration; says nothing about our own trained models.
 
+  - id: C-OURS-008
+    type: our-result
+    text: >-
+      On an Apple M4 (MPS, fp32, 4 windows of 128 tokens per step), one training step of our NCM generator costs 5.66, 5.32, 5.09 and 4.72
+      times the step of an AR model of the same width, depth and heads at four sizes (generator 4.4 / 12.4 / 28.1 / 88.5M parameters against
+      5.3 / 13.8 / 29.9 / 91.3M), for 5.01 times the positions per window (641 against 128). The frozen tokenizer's encode adds 35 to 50 ms
+      per step. At batch 8 the 88.5M generator does not fit under a 7.1 GiB cap on a 16 GB machine.
+    runs: [shared-learn-bench-s0-4568ad42, shared-learn-bench-s0-c83f68e1]
+    status: reproduced
+    note: >-
+      One run, median of five timed steps after two warm-up steps: differences between neighbouring sizes are not established. Random token
+      ids and an untrained tokenizer of the paper's shape (cost does not depend on content). MPS fp32 only; CUDA, bf16 and compile speed are M3.
+      Memory is the driver's figure at the end of a step, not an exact peak. Supports the accounting in C-OURS-006; does not answer C-OURS-002.
+
   - id: C-OURS-002
     type: our-result
     text: >-

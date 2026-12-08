@@ -1,6 +1,6 @@
 # Roadmap
 
-Status 2026-12-08: M0 and M1 done locally (M1 not yet run on Colab). M2 built: shared modern block, NCM tokenizer and generator (learn) train end to end on small runs, and the paper-block parity check against the released checkpoint passes behaviourally (C-OURS-001). The Gen-PPL scorer is built and calibrated on the released checkpoint (C-OURS-007: NCM row 15.27 against the paper's 15.41; Data row not reproduced). Still to do for M2: sizing probe, longer tokenizer and generator runs. Everything after is a plan; scope and order were agreed with the user (decisions.md).
+Status 2026-12-08: M0 and M1 done locally (M1 not yet run on Colab). M2 built: shared modern block, NCM tokenizer and generator (learn) train end to end on small runs, and the paper-block parity check against the released checkpoint passes behaviourally (C-OURS-001). The Gen-PPL scorer is built and calibrated on the released checkpoint (C-OURS-007: NCM row 15.27 against the paper's 15.41; Data row not reproduced). The cost half of the sizing probe is done (C-OURS-008: an NCM step costs 4.7 to 5.7 times an AR step of the same width, for 5.01 times the positions). Still to do for M2: the loss-against-size half of the probe, longer tokenizer and generator runs. Everything after is a plan; scope and order were agreed with the user (decisions.md).
 
 ## The shape of the work
 
